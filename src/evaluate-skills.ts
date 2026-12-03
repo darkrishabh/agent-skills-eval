@@ -66,6 +66,12 @@ export interface EvaluateSkillsArgs {
    */
   concurrency?: number;
   /**
+   * Times to run each eval case per mode. Default 1. With more than one
+   * trial, artifacts go to `<eval>/<mode>/trial-<n>/`, every trial counts
+   * equally in `benchmark.json`, and trials share the `concurrency` pool.
+   */
+  trials?: number;
+  /**
    * Artifact layout. "iteration" follows agentskills.io:
    * `<workspace>/iteration-N/<eval>/<mode>/...` for one skill, or
    * `<workspace>/iteration-N/<skill>/<eval>/<mode>/...` for multiple skills.
@@ -118,6 +124,7 @@ interface Task {
   prepared: PreparedSkill;
   evalCase: AgentSkillsEval;
   index: number;
+  trial?: number;
 }
 
 function filterEvalsById(skill: Skill, evalIds: Array<string | number> | undefined): void {
@@ -152,6 +159,10 @@ async function runPool<T>(items: T[], n: number, work: (t: T) => Promise<void>):
 }
 
 export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<EvaluateSkillsResult> {
+  const trials = args.trials ?? 1;
+  if (!Number.isInteger(trials) || trials < 1) {
+    throw new Error("trials must be a positive integer");
+  }
   const refs = discoverSkills(args.root, { include: args.include, exclude: args.exclude }).filter((ref) => ref.hasEvals);
   const modes: RunMode[] = args.baseline ? ["with_skill", "without_skill"] : ["with_skill"];
   const workspaceLayout = args.workspaceLayout ?? "flat";
@@ -195,6 +206,7 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
           target: args.target.model,
           judge: args.judge.model,
           modes,
+          ...(trials > 1 ? { trials } : {}),
           generated_at: new Date().toISOString(),
         },
         null,
@@ -233,12 +245,18 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
       continue;
     }
     for (let index = 0; index < p.skill.evals.length; index++) {
-      tasks.push({ prepared: p, evalCase: p.skill.evals[index], index });
+      if (trials === 1) {
+        tasks.push({ prepared: p, evalCase: p.skill.evals[index], index });
+        continue;
+      }
+      for (let trial = 1; trial <= trials; trial++) {
+        tasks.push({ prepared: p, evalCase: p.skill.evals[index], index, trial });
+      }
     }
   }
 
   await runPool(tasks, concurrency, async (task) => {
-    const { prepared: p, evalCase, index } = task;
+    const { prepared: p, evalCase, index, trial } = task;
     args.onLog?.(`skill ${p.skill.name}: eval ${evalCase.name ?? evalCase.id ?? index + 1}`);
     const result = await runEval({
       skill: p.skill,
@@ -250,6 +268,7 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
       workspace: runWorkspace.dir,
       evalRootDir: p.skillDir,
       iteration: 0,
+      trial,
       targetParams: args.targetParams,
       judgeParams: args.judgeParams,
       onEvent: emit,
@@ -275,8 +294,8 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
     }
 
     p.completed++;
-    if (p.completed === p.skill.evals.length) {
-      const benchmark = buildBenchmark(p.aggregateRuns);
+    if (p.completed === p.skill.evals.length * trials) {
+      const benchmark = buildBenchmark(p.aggregateRuns, trials);
       const benchmarkPath = path.join(p.skillDir, "benchmark.json");
       writeFileSync(benchmarkPath, `${JSON.stringify(benchmark, null, 2)}\n`, "utf-8");
       emit?.({
