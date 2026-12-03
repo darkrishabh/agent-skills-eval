@@ -19,8 +19,13 @@ assuming a fixed directory depth:
 - SDK default, `workspaceLayout: flat`:
   `<workspace>/<skill-slug>/<eval-slug>/<mode>/grading.json`.
 
+With `trials` greater than 1, each mode directory holds one `trial-<n>/`
+directory per trial (`<eval-slug>/<mode>/trial-<n>/grading.json`) instead of
+the run files. With one trial, the layout above is unchanged.
+
 `meta.json` lives at the parent of the eval directories and contains `name`,
-`slug`, `relPath`, `target`, `judge`, `modes`, and `generated_at`. Modes are
+`slug`, `relPath`, `target`, `judge`, `modes`, and `generated_at`, plus
+`trials` when it is greater than 1. Modes are
 `with_skill` and optionally `without_skill`. Slugs are sanitized labels, not
 persistent globally unique IDs. An adapter should retain a source-run identifier
 and the relative artifact path. Flat layout replaces the prior skill directory.
@@ -59,11 +64,16 @@ sample hashes from these aggregates.
   were aggregated.
 - `delta`, when present, has numeric `pass_rate`, `time_seconds`, and `tokens`:
   each is the with-skill mean minus the without-skill mean.
+- `trials`, when present, is the number of trials per eval case and mode. It is
+  written only when greater than 1.
 
-Means weight each completed eval run equally, not each assertion equally.
+Means weight each completed eval run equally, not each assertion equally. Each
+trial is one run.
 Standard deviation is the population standard deviation, and aggregate values
 are rounded to six decimal places. `benchmark.json` does not include per-case
-results, cost, sample counts, or an overall pass/fail flag. Cases that throw
+results, cost, or an overall pass/fail flag. With more than one case, `stddev`
+mixes differences between cases with run-to-run variation; compute per-case
+spread from the `trial-<n>/grading.json` files if you need them separated. Cases that throw
 before returning a result can be absent from these aggregates: retain the SDK
 summary / event log and check completion, not just benchmark pass rates.
 

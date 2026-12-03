@@ -94,6 +94,8 @@ export interface BenchmarkJson {
     with_skill: AggStats;
     without_skill?: AggStats;
     delta?: { pass_rate: number; time_seconds: number; tokens: number };
+    /** Trials per eval case and mode. Present only when greater than 1. */
+    trials?: number;
   };
 }
 
@@ -119,6 +121,8 @@ export interface EvalStartEvent {
   evalName?: string;
   evalId?: number | string;
   mode: RunMode;
+  /** 1-based trial number. Present only when the run uses more than one trial. */
+  trial?: number;
   /** System message sent to the target model (only set in `with_skill` mode). */
   system?: string;
   /** User message sent to the target model. */
@@ -139,6 +143,8 @@ export interface EvalEndEvent {
   evalName?: string;
   evalId?: number | string;
   mode: RunMode;
+  /** 1-based trial number. Present only when the run uses more than one trial. */
+  trial?: number;
   /** Raw text returned by the target model. */
   output: string;
   timing: { total_tokens: number; duration_ms: number };

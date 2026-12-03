@@ -623,3 +623,127 @@ test("YAML configuration preserves merge-key defaults", () => {
   writeFileSync(configPath, "defaults: &defaults\n  temperature: 0\ntargetParams:\n  <<: *defaults\n  max_tokens: 123\n");
   assert.deepEqual(loadConfigFile(configPath).targetParams, { temperature: 0, max_tokens: 123 });
 });
+
+function sequenceProvider(outputs) {
+  let call = 0;
+  return provider("", {
+    async complete(prompt) {
+      this.prompts.push(prompt);
+      const output = outputs[call++ % outputs.length];
+      return { provider: "mock", model: "mock-model", output, latencyMs: 25, inputTokens: 3, outputTokens: 4, costUsd: 0 };
+    },
+  });
+}
+
+function keywordJudge(keyword) {
+  return provider("", {
+    async complete(prompt) {
+      const passed = prompt.includes(keyword);
+      return {
+        provider: "mock",
+        model: "mock-judge",
+        output: JSON.stringify({
+          assertion_results: [{ text: "placeholder", passed, evidence: passed ? "found" : "missing" }],
+          summary: { passed: passed ? 1 : 0, failed: passed ? 0 : 1, total: 1, pass_rate: passed ? 1 : 0 },
+        }),
+        latencyMs: 1,
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 0,
+      };
+    },
+  });
+}
+
+test("evaluateSkills repeats each eval per trial and aggregates every trial", async () => {
+  const root = tempRoot();
+  writeSkill(root);
+  const workspace = path.join(root, "bench-workspace");
+  const events = [];
+  const target = sequenceProvider(["GOOD answer", "GOOD answer", "BAD answer"]);
+  const result = await evaluateSkills({
+    root,
+    workspace,
+    trials: 3,
+    concurrency: 1,
+    target: { model: "target", provider: target },
+    judge: { model: "judge", provider: keywordJudge("GOOD") },
+    onEvent: (event) => events.push(event),
+  });
+
+  assert.equal(target.prompts.length, 3);
+  assert.equal(result.passed, 2);
+  assert.equal(result.failed, 1);
+
+  const evalDir = path.join(workspace, "csv-analyzer", "eval-top-months", "with_skill");
+  for (const trial of [1, 2, 3]) {
+    assert.ok(existsSync(path.join(evalDir, `trial-${trial}`, "grading.json")), `trial-${trial} grading.json`);
+  }
+  assert.equal(existsSync(path.join(evalDir, "grading.json")), false);
+
+  const benchmark = JSON.parse(readFileSync(result.skills[0].benchmarkPath, "utf8"));
+  assert.equal(benchmark.run_summary.trials, 3);
+  assert.equal(benchmark.run_summary.with_skill.pass_rate.mean, 0.666667);
+  assert.equal(benchmark.run_summary.with_skill.pass_rate.stddev, 0.471405);
+
+  const meta = JSON.parse(readFileSync(path.join(workspace, "csv-analyzer", "meta.json"), "utf8"));
+  assert.equal(meta.trials, 3);
+
+  const ends = events.filter((event) => event.type === "eval-end");
+  assert.deepEqual(ends.map((event) => event.trial).sort(), [1, 2, 3]);
+  assert.equal(events.filter((event) => event.type === "suite-end").length, 1);
+
+  const html = readFileSync(result.reportPath, "utf8");
+  assert.ok(html.includes("trial 3"));
+});
+
+test("evaluateSkills with one trial keeps the single-run layout and benchmark shape", async () => {
+  const root = tempRoot();
+  writeSkill(root);
+  const workspace = path.join(root, "bench-workspace");
+  const events = [];
+  const result = await evaluateSkills({
+    root,
+    workspace,
+    trials: 1,
+    report: false,
+    target: { model: "target", provider: provider("Top revenue months: Jan") },
+    judge: { model: "judge", provider: judgeProvider(true) },
+    onEvent: (event) => events.push(event),
+  });
+
+  const runDir = path.join(workspace, "csv-analyzer", "eval-top-months", "with_skill");
+  assert.ok(existsSync(path.join(runDir, "grading.json")));
+  assert.equal(existsSync(path.join(runDir, "trial-1")), false);
+  const benchmark = JSON.parse(readFileSync(result.skills[0].benchmarkPath, "utf8"));
+  assert.equal("trials" in benchmark.run_summary, false);
+  assert.ok(events.every((event) => !("trial" in event)));
+});
+
+test("evaluateSkills rejects a non-positive or fractional trial count before writing", async () => {
+  const root = tempRoot();
+  writeSkill(root);
+  for (const trials of [0, -1, 1.5]) {
+    const workspace = path.join(root, `bench-workspace-${String(trials)}`);
+    await assert.rejects(
+      evaluateSkills({
+        root,
+        workspace,
+        trials,
+        target: { model: "target", provider: provider("x") },
+        judge: { model: "judge", provider: judgeProvider(true) },
+      }),
+      /trials must be a positive integer/
+    );
+    assert.equal(existsSync(workspace), false);
+  }
+});
+
+test("loadConfigFile reads trials", () => {
+  const root = tempRoot();
+  const file = path.join(root, "agent-skills-eval.yaml");
+  writeFileSync(file, "trials: 5\n");
+  assert.equal(loadConfigFile(file).trials, 5);
+  writeFileSync(file, "trials: many\n");
+  assert.throws(() => loadConfigFile(file), /trials must be a finite number/);
+});
