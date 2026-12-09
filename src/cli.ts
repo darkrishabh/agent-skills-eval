@@ -18,6 +18,7 @@ interface CliOptions {
   exclude?: string[];
   evalId?: string[];
   concurrency?: string;
+  trials?: string;
   report?: boolean;
   color?: boolean;
   verbose?: boolean;
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
     .option("--exclude <glob>", "Exclude skill relPath glob", list, [])
     .option("--eval-id <id>", "Run only eval cases with this id", list, [])
     .option("--concurrency <number>", "Eval cases to run in parallel")
+    .option("--trials <number>", "Times to run each eval case per mode")
     .option("--report", "Generate the static HTML report")
     .option("--no-report", "Skip HTML report generation")
     .option("--no-color", "Disable ANSI color")
@@ -91,6 +93,9 @@ async function main(): Promise<void> {
   const concurrency = opts.concurrency !== undefined
     ? Number.parseInt(opts.concurrency, 10)
     : config.concurrency ?? 4;
+  const trials = opts.trials !== undefined
+    ? Number(opts.trials)
+    : config.trials ?? 1;
   const layout = opts.layout ?? config.layout ?? "iteration";
   const strict = opts.strict ?? config.strict ?? false;
   const enabledReport = opts.report ?? reportEnabled(config.report) ?? true;
@@ -112,6 +117,9 @@ async function main(): Promise<void> {
   }
   if (!Number.isInteger(concurrency) || concurrency < 1) {
     throw new Error("--concurrency must be a positive integer");
+  }
+  if (!Number.isInteger(trials) || trials < 1) {
+    throw new Error("--trials must be a positive integer");
   }
   if (logFormat !== "pretty" && logFormat !== "jsonl" && logFormat !== "silent") {
     throw new Error('--log-format must be "pretty", "jsonl", or "silent"');
@@ -157,6 +165,7 @@ async function main(): Promise<void> {
       exclude,
       evalIds,
       concurrency,
+      trials,
       report: enabledReport,
       reportTitle: title,
       reportOutput: output,
