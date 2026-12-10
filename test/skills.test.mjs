@@ -623,3 +623,55 @@ test("YAML configuration preserves merge-key defaults", () => {
   writeFileSync(configPath, "defaults: &defaults\n  temperature: 0\ntargetParams:\n  <<: *defaults\n  max_tokens: 123\n");
   assert.deepEqual(loadConfigFile(configPath).targetParams, { temperature: 0, max_tokens: 123 });
 });
+
+async function gradeWith(assertions, assertionResults) {
+  const { grading } = await gradeOutputs({
+    modelOutput: "output",
+    assertions,
+    judge: { model: "judge", provider: provider(JSON.stringify({ assertion_results: assertionResults })) },
+  });
+  return grading.assertion_results.map((r) => [r.text, r.passed, r.evidence]);
+}
+
+test("gradeOutputs matches judge results by text when the judge drops a middle row", async () => {
+  const rows = await gradeWith(["A", "B", "C"], [
+    { text: "A", passed: true, evidence: "a" },
+    { text: "C", passed: true, evidence: "c" },
+  ]);
+  assert.deepEqual(rows, [
+    ["A", true, "a"],
+    ["B", false, "judge omitted this assertion result"],
+    ["C", true, "c"],
+  ]);
+});
+
+test("gradeOutputs matches reordered, extra and whitespace-different judge rows by text", async () => {
+  const rows = await gradeWith(["Names February.", "Includes  18."], [
+    { text: "Something the judge invented", passed: true, evidence: "x" },
+    { text: "includes 18.", passed: false, evidence: "no 18" },
+    { text: "Names February.", passed: true, evidence: "feb" },
+  ]);
+  assert.deepEqual(rows, [
+    ["Names February.", true, "feb"],
+    ["Includes  18.", false, "no 18"],
+  ]);
+});
+
+test("gradeOutputs falls back to position only when the judge returns one row per assertion", async () => {
+  const sameCount = await gradeWith(["A", "B"], [
+    { text: "paraphrase of A", passed: true, evidence: "a" },
+    { passed: false, evidence: "b" },
+  ]);
+  assert.deepEqual(sameCount, [["A", true, "a"], ["B", false, "b"]]);
+
+  const shortCount = await gradeWith(["A", "B"], [{ text: "paraphrase of A", passed: true, evidence: "a" }]);
+  assert.deepEqual(shortCount.map(([, passed]) => passed), [false, false]);
+});
+
+test("gradeOutputs pairs duplicate assertion texts with separate judge rows", async () => {
+  const rows = await gradeWith(["Same", "Same"], [
+    { text: "Same", passed: true, evidence: "first" },
+    { text: "Same", passed: false, evidence: "second" },
+  ]);
+  assert.deepEqual(rows, [["Same", true, "first"], ["Same", false, "second"]]);
+});
