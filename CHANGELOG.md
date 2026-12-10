@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Pair judge verdicts with assertions by their text, so a judge that drops or adds a row no longer shifts verdicts onto the wrong assertion. Position is used only when the judge returns one row per assertion.
 - Add an experimental native-runtime lifecycle with isolated task copies, pre-verification snapshots, and separate verifier workspaces. Native adapters and CLI integration remain pending.
 
 - Identify outgoing OpenAI-compatible requests with the installed package and Node versions.
