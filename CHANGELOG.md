@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Mark cases with no assertions, expected_output, or tool assertions as `not_gradable` and exclude them from pass rates and benchmark aggregates instead of auto-passing at 100%; dedupe duplicate skill/eval artifact slugs with a numeric suffix and a stderr warning instead of silently overwriting artifacts.
+
 - Add an experimental native-runtime lifecycle with isolated task copies, pre-verification snapshots, and separate verifier workspaces. Native adapters and CLI integration remain pending.
 
 - Identify outgoing OpenAI-compatible requests with the installed package and Node versions.

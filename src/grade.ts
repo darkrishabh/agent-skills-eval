@@ -9,6 +9,12 @@ export interface AssertionResult {
 }
 
 export interface GradingJson {
+  /**
+   * "not_gradable" when the case had no rubric assertions, no
+   * expected_output, and no tool assertions: nothing was graded, so the
+   * run must not count toward any pass-rate denominator.
+   */
+  status?: "graded" | "not_gradable";
   assertion_results: AssertionResult[];
   summary: { passed: number; failed: number; total: number; pass_rate: number };
 }
@@ -53,7 +59,7 @@ function summarize(grades: AssertionResult[]): GradingJson["summary"] {
   const passed = grades.filter((r) => r.passed).length;
   const total = grades.length;
   const failed = total - passed;
-  return { passed, failed, total, pass_rate: total === 0 ? 1 : passed / total };
+  return { passed, failed, total, pass_rate: total === 0 ? 0 : passed / total };
 }
 
 function normalizeRubricGrading(raw: unknown, assertions: string[]): AssertionResult[] {
@@ -392,7 +398,11 @@ export async function gradeOutputs(args: GradeOutputsArgs): Promise<GradeOutputs
 
   if (args.assertions.length === 0) {
     return {
-      grading: { assertion_results: toolResults, summary: summarize(toolResults) },
+      grading: {
+        status: toolResults.length > 0 ? "graded" : "not_gradable",
+        assertion_results: toolResults,
+        summary: summarize(toolResults),
+      },
       judgePrompt: "",
       judgeResponse: "",
     };
@@ -421,7 +431,7 @@ export async function gradeOutputs(args: GradeOutputsArgs): Promise<GradeOutputs
 
   const combined = [...rubricResults, ...toolResults];
   return {
-    grading: { assertion_results: combined, summary: summarize(combined) },
+    grading: { status: "graded", assertion_results: combined, summary: summarize(combined) },
     judgePrompt: lastPrompt,
     judgeResponse: lastText,
   };

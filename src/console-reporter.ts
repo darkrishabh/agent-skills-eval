@@ -216,7 +216,7 @@ export function consoleReporter(options: ConsoleReporterOptions = {}): (event: S
     const passed = summary.failed === 0 && summary.total > 0;
     const verdict =
       summary.total === 0
-        ? paint("gray", "NO ASSERTIONS")
+        ? paint("yellow", "NOT GRADABLE (no assertions, expected_output, or tool assertions; excluded from pass rate)")
         : passed
           ? paint("green", "PASS")
           : paint("red", "FAIL");

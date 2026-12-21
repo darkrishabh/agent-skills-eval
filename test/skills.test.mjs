@@ -623,3 +623,111 @@ test("YAML configuration preserves merge-key defaults", () => {
   writeFileSync(configPath, "defaults: &defaults\n  temperature: 0\ntargetParams:\n  <<: *defaults\n  max_tokens: 123\n");
   assert.deepEqual(loadConfigFile(configPath).targetParams, { temperature: 0, max_tokens: 123 });
 });
+test("gradeOutputs marks assertion-free cases not_gradable instead of auto-passing", async () => {
+  const judge = judgeProvider(true);
+  const result = await gradeOutputs({
+    modelOutput: "anything",
+    assertions: [],
+    judge: { model: "judge", provider: judge },
+  });
+  assert.equal(result.grading.status, "not_gradable");
+  assert.deepEqual(result.grading.summary, { passed: 0, failed: 0, total: 0, pass_rate: 0 });
+  assert.equal(judge.prompts.length, 0, "judge must not be called when nothing is gradable");
+});
+
+test("gradeOutputs still grades tool-assertion-only cases", async () => {
+  const result = await gradeOutputs({
+    modelOutput: "anything",
+    assertions: [],
+    toolCalls: [toolCall("search", { query: "x" })],
+    toolAssertions: [{ type: "tool-called", name: "search" }],
+    judge: { model: "judge", provider: judgeProvider(true) },
+  });
+  assert.equal(result.grading.status, "graded");
+  assert.deepEqual(result.grading.summary, { passed: 1, failed: 0, total: 1, pass_rate: 1 });
+});
+
+test("evaluateSkills excludes not-gradable cases from pass rate and benchmark", async () => {
+  const root = tempRoot();
+  const dir = path.join(root, "mixed-gradability");
+  mkdirSync(path.join(dir, "evals"), { recursive: true });
+  writeFileSync(path.join(dir, "SKILL.md"), `---\nname: mixed-gradability\ndescription: Mixed gradability test.\n---\n\nBody.\n`);
+  writeFileSync(path.join(dir, "evals", "evals.json"), JSON.stringify({
+    skill_name: "mixed-gradability",
+    evals: [
+      { id: 1, name: "graded", prompt: "Run graded.", assertions: ["mentions graded"] },
+      { id: 2, name: "ungraded", prompt: "Run ungraded." },
+    ],
+  }));
+  const workspace = path.join(root, "bench-workspace");
+  const judge = judgeProvider(false);
+  const result = await evaluateSkills({
+    root,
+    workspace,
+    report: false,
+    target: { model: "target", provider: provider("output") },
+    judge: { model: "judge", provider: judge },
+  });
+  // The one graded case failed, so the skill pass rate is 0; the ungraded
+  // case must not lift it (previously it counted as a 100% run).
+  assert.equal(result.skills[0].passRate, 0);
+  assert.equal(result.passed, 0);
+  assert.equal(result.failed, 1);
+  assert.equal(judge.prompts.length, 1, "judge called only for the graded case");
+  const benchmark = JSON.parse(readFileSync(result.skills[0].benchmarkPath, "utf8"));
+  assert.equal(benchmark.run_summary.with_skill.pass_rate.mean, 0);
+  const ungraded = JSON.parse(readFileSync(
+    path.join(workspace, "mixed-gradability", "eval-ungraded", "with_skill", "grading.json"), "utf8"));
+  assert.equal(ungraded.status, "not_gradable");
+  assert.equal(ungraded.summary.pass_rate, 0);
+});
+
+test("evaluateSkills dedupes duplicate eval slugs instead of overwriting artifacts", async () => {
+  const root = tempRoot();
+  const dir = path.join(root, "dup-evals");
+  mkdirSync(path.join(dir, "evals"), { recursive: true });
+  writeFileSync(path.join(dir, "SKILL.md"), `---\nname: dup-evals\ndescription: Duplicate eval names.\n---\n\nBody.\n`);
+  writeFileSync(path.join(dir, "evals", "evals.json"), JSON.stringify({
+    skill_name: "dup-evals",
+    evals: [
+      { id: 1, name: "same case", prompt: "First.", assertions: ["mentions first"] },
+      { id: 2, name: "same case", prompt: "Second.", assertions: ["mentions second"] },
+    ],
+  }));
+  const workspace = path.join(root, "bench-workspace");
+  await evaluateSkills({
+    root,
+    workspace,
+    report: false,
+    concurrency: 1,
+    target: { model: "target", provider: provider("output") },
+    judge: { model: "judge", provider: judgeProvider(true) },
+  });
+  for (const slug of ["eval-same-case", "eval-same-case-2"]) {
+    assert.ok(
+      existsSync(path.join(workspace, "dup-evals", slug, "with_skill", "grading.json")),
+      `missing artifacts for ${slug}`,
+    );
+  }
+});
+
+test("evaluateSkills dedupes duplicate skill slugs instead of wiping artifacts", async () => {
+  const root = tempRoot();
+  writeSkill(path.join(root, "one"), "dup-skill");
+  writeSkill(path.join(root, "two"), "dup-skill");
+  const workspace = path.join(root, "bench-workspace");
+  const result = await evaluateSkills({
+    root,
+    workspace,
+    report: false,
+    target: { model: "target", provider: provider("Top revenue months: Jan") },
+    judge: { model: "judge", provider: judgeProvider(true) },
+  });
+  assert.deepEqual(result.skills.map((s) => s.slug).sort(), ["dup-skill", "dup-skill-2"]);
+  for (const slug of ["dup-skill", "dup-skill-2"]) {
+    assert.ok(
+      existsSync(path.join(workspace, slug, "eval-top-months", "with_skill", "grading.json")),
+      `missing artifacts for ${slug}`,
+    );
+  }
+});
