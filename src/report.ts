@@ -175,7 +175,7 @@ function collectSkill(skillDir: string): ReportSkill | undefined {
       passed,
       failed,
       total,
-      passRate: total === 0 ? 1 : passed / total,
+      passRate: total === 0 ? 0 : passed / total,
       avgDurationMs: withSkillRuns === 0 ? 0 : totalDuration / withSkillRuns,
       avgTokens: withSkillRuns === 0 ? 0 : totalTokens / withSkillRuns,
     },
@@ -251,7 +251,7 @@ function renderSkillRow(skill: ReportSkill): string {
 
 function renderAssertionsTable(grading: GradingJson): string {
   if (grading.assertion_results.length === 0) {
-    return `<p class="muted">No assertions.</p>`;
+    return `<p class="not-gradable"><strong>Not gradable:</strong> this case had no assertions, expected_output, or tool assertions, so nothing was graded. It is excluded from pass rates.</p>`;
   }
   const rows = grading.assertion_results
     .map(
@@ -296,8 +296,8 @@ function renderToolCallsPanel(calls: ToolCall[] | undefined): string {
 function renderRun(run: ReportRun): string {
   const summary = run.grading.summary;
   const passed = summary.failed === 0 && summary.total > 0;
-  const status = summary.total === 0 ? "n/a" : passed ? "PASS" : "FAIL";
-  const statusCls = summary.total === 0 ? "muted" : passed ? "ok" : "bad";
+  const status = summary.total === 0 ? "NOT GRADABLE" : passed ? "PASS" : "FAIL";
+  const statusCls = summary.total === 0 ? "warn" : passed ? "ok" : "bad";
   return `
     <section class="run">
       <header class="run-head">
@@ -432,6 +432,8 @@ const STYLES = `
   .mode-without_skill { background: #fff1e5; color: #bc4c00; }
   .status.ok { color: var(--ok); font-weight: 600; }
   .status.bad { color: var(--bad); font-weight: 600; }
+  .status.warn { color: var(--warn); font-weight: 600; }
+  .not-gradable { background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 6px; padding: 8px 12px; }
   .run details > summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 4px 0; }
   .run details[open] > summary { color: var(--fg); }
   .run pre { background: var(--bg-alt); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-x: auto; white-space: pre-wrap; word-break: break-word; max-height: 400px; overflow-y: auto; }
@@ -459,7 +461,7 @@ export function generateReport(args: GenerateReportArgs): GenerateReportResult {
   const totalAssertions = skills.reduce((sum, s) => sum + s.totals.total, 0);
   const totalPassed = skills.reduce((sum, s) => sum + s.totals.passed, 0);
   const totalFailed = totalAssertions - totalPassed;
-  const overallRate = totalAssertions === 0 ? 1 : totalPassed / totalAssertions;
+  const overallRate = totalAssertions === 0 ? 0 : totalPassed / totalAssertions;
   const generatedAt = new Date().toISOString();
 
   const title = args.title ?? "Agent Skills Eval report";

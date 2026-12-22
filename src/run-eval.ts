@@ -29,6 +29,12 @@ export interface RunEvalArgs {
   index?: number;
   evalRootDir?: string;
   /**
+   * Pre-deduped artifact slug for this case. Callers running several cases
+   * into one root (evaluateSkills) pass this so same-named cases do not
+   * overwrite each other's artifacts.
+   */
+  slug?: string;
+  /**
    * Caller-level inference param defaults for the target model. Lowest
    * precedence: skill `defaults.target.params` and eval `params` override.
    */
@@ -61,7 +67,7 @@ export interface RunEvalResult {
   }>;
 }
 
-function evalSlug(evalCase: AgentSkillsEval, index = 0): string {
+export function evalSlug(evalCase: AgentSkillsEval, index = 0): string {
   const source = evalCase.name ?? (evalCase.id !== undefined ? `eval-${String(evalCase.id)}` : `eval-${index + 1}`);
   const slug = slugify(source, `eval-${index + 1}`);
   return slug.startsWith("eval-") ? slug : `eval-${slug}`;
@@ -164,7 +170,7 @@ function timingFrom(result: ProviderResult): { total_tokens: number; duration_ms
 export async function runEval(args: RunEvalArgs): Promise<RunEvalResult> {
   if (args.modes.length === 0) throw new Error("runEval requires at least one mode");
 
-  const slug = evalSlug(args.eval, args.index);
+  const slug = args.slug ?? evalSlug(args.eval, args.index);
   const evalDir = path.join(args.evalRootDir ?? path.join(args.workspace, `iteration-${args.iteration}`), slug);
   const result: RunEvalResult = { slug, modes: {} as RunEvalResult["modes"] };
   const evalIndex = args.index ?? 0;

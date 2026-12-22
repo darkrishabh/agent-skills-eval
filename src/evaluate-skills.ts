@@ -11,9 +11,9 @@ import {
 import { consoleReporter } from "./console-reporter.js";
 import { discoverSkills, type SkillRef } from "./discover.js";
 import { generateReport } from "./report.js";
-import { runEval, type RunMode } from "./run-eval.js";
+import { evalSlug, runEval, type RunMode } from "./run-eval.js";
 import { loadSkill } from "./skill.js";
-import { slugify } from "./fs-utils.js";
+import { dedupeSlug, slugify } from "./fs-utils.js";
 import type { AgentSkillsEval, Skill, SkillsEvent } from "./types.js";
 
 export interface EvaluateSkillsArgs {
@@ -118,6 +118,7 @@ interface Task {
   prepared: PreparedSkill;
   evalCase: AgentSkillsEval;
   index: number;
+  slug: string;
 }
 
 function filterEvalsById(skill: Skill, evalIds: Array<string | number> | undefined): void {
@@ -174,11 +175,18 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
   // Allocate skillDir + write meta.json + emit suite-start in discovery order
   // so the start-of-run banner is stable run-to-run regardless of pool size.
   const prepared: PreparedSkill[] = [];
+  const usedSkillSlugs = new Set<string>();
   for (const ref of refs) {
     args.onLog?.(`skill ${ref.name}: loading ${ref.relPath}`);
     const skill = loadSkill(ref.dir, { strict: args.strict });
     filterEvalsById(skill, args.evalIds);
-    const slug = slugify(skill.name);
+    const baseSlug = slugify(skill.name);
+    const slug = dedupeSlug(baseSlug, usedSkillSlugs);
+    if (slug !== baseSlug) {
+      process.stderr.write(
+        `warning: duplicate skill slug "${baseSlug}" (${ref.relPath}); writing artifacts to "${slug}" instead\n`
+      );
+    }
     const skillDir =
       workspaceLayout === "flat"
         ? ensureSkillWorkspaceDir(runWorkspace.dir, slug)
@@ -232,18 +240,27 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
       emit?.({ type: "suite-end", skill: p.skill.name, benchmarkPath, benchmark });
       continue;
     }
+    const usedEvalSlugs = new Set<string>();
     for (let index = 0; index < p.skill.evals.length; index++) {
-      tasks.push({ prepared: p, evalCase: p.skill.evals[index], index });
+      const baseSlug = evalSlug(p.skill.evals[index], index);
+      const slug = dedupeSlug(baseSlug, usedEvalSlugs);
+      if (slug !== baseSlug) {
+        process.stderr.write(
+          `warning: duplicate eval slug "${baseSlug}" in skill ${p.skill.name}; writing artifacts to "${slug}" instead\n`
+        );
+      }
+      tasks.push({ prepared: p, evalCase: p.skill.evals[index], index, slug });
     }
   }
 
   await runPool(tasks, concurrency, async (task) => {
-    const { prepared: p, evalCase, index } = task;
+    const { prepared: p, evalCase, index, slug } = task;
     args.onLog?.(`skill ${p.skill.name}: eval ${evalCase.name ?? evalCase.id ?? index + 1}`);
     const result = await runEval({
       skill: p.skill,
       eval: evalCase,
       index,
+      slug,
       modes,
       target: args.target,
       judge: args.judge,
@@ -260,6 +277,9 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
     for (const mode of modes) {
       const modeResult = result.modes[mode];
       if (!modeResult) continue;
+      // Not-gradable cases (no assertions/expected_output/tool assertions)
+      // are excluded from benchmark aggregates instead of counting as 100%.
+      if (modeResult.grading.summary.total === 0) continue;
       p.aggregateRuns.push({
         mode,
         passRate: modeResult.grading.summary.pass_rate,
@@ -302,7 +322,7 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
       slug: p.slug,
       relPath: p.ref.relPath,
       evals: p.skill.evals.length,
-      passRate: total === 0 ? 1 : p.passed / total,
+      passRate: total === 0 ? 0 : p.passed / total,
       benchmarkPath: path.join(p.skillDir, "benchmark.json"),
     });
     writtenSkillDirs.push({ slug: p.slug, dir: p.skillDir });

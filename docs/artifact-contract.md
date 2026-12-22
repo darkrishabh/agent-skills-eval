@@ -22,7 +22,9 @@ assuming a fixed directory depth:
 `meta.json` lives at the parent of the eval directories and contains `name`,
 `slug`, `relPath`, `target`, `judge`, `modes`, and `generated_at`. Modes are
 `with_skill` and optionally `without_skill`. Slugs are sanitized labels, not
-persistent globally unique IDs. An adapter should retain a source-run identifier
+persistent globally unique IDs. Within one run, duplicate skill or eval
+slugs are deduped with a numeric suffix (`-2`, `-3`, ...) and a stderr
+warning, so same-named skills/cases do not overwrite each other's artifacts. An adapter should retain a source-run identifier
 and the relative artifact path. Flat layout replaces the prior skill directory.
 Iteration layout increments locally but resets `iteration-1` when `CI=true`.
 Archive artifacts before a subsequent run if historical reproducibility matters.
@@ -31,15 +33,17 @@ Archive artifacts before a subsequent run if historical reproducibility matters.
 
 | File | Fields / interpretation |
 |---|---|
-| `grading.json` | `assertion_results`: array of `{text: string, passed: boolean, evidence: string}`; `summary`: `{passed, failed, total, pass_rate}`. Counts are assertion counts. |
+| `grading.json` | `status`: `"graded"` or `"not_gradable"`; `assertion_results`: array of `{text: string, passed: boolean, evidence: string}`; `summary`: `{passed, failed, total, pass_rate}`. Counts are assertion counts. |
 | `timing.json` | `duration_ms`, `total_tokens` for the target provider, excluding judge work. |
 | `outputs/response.txt` | Target output text; provider errors can appear as `ERROR: ...`. |
 | `prompts.json` | `user`, optional `system`, optional `judgePrompt`, `fileCount`, optional `tools`, optional `tool_choice`. |
 | `tool_calls.json` | Optional nonempty array of `{id?, type: "function", function: {name, arguments}, parsedArguments?}`. `arguments` is a JSON string from the provider and can be malformed; `parsedArguments` is optional. |
 
-`pass_rate` is `passed / total`; with zero assertions the current implementation
-uses 1. Treat an empty rubric as ungraded in downstream trust decisions, rather
-than proof of quality. The current grading rows do not label rubric versus
+`pass_rate` is `passed / total`. A case with no assertions, no
+`expected_output`, and no tool assertions is `status: "not_gradable"` with
+`total: 0` and `pass_rate: 0`; it is excluded from benchmark aggregates and
+skill pass rates rather than counting as a pass. Treat it as ungraded in
+downstream trust decisions, not proof of quality. The current grading rows do not label rubric versus
 local tool assertions. Retain the original eval definition to classify them;
 do not label every row as an LLM judge result. A captured tool call records a
 request, not independent proof that its underlying operation succeeded.

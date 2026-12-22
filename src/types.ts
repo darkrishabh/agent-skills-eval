@@ -79,6 +79,8 @@ export interface AssertionResult {
 }
 
 export interface GradingJson {
+  /** "not_gradable" when nothing was graded; exclude from pass rates. */
+  status?: "graded" | "not_gradable";
   assertion_results: AssertionResult[];
   summary: { passed: number; failed: number; total: number; pass_rate: number };
 }
