@@ -125,8 +125,8 @@ export function consoleReporter(options: ConsoleReporterOptions = {}): (event: S
   const buffers = new Map<string, string[]>();
   let activeBuffer: string[] | null = null;
 
-  function bufferKey(e: { skill: string; evalIndex: number; mode: RunMode }): string {
-    return `${e.skill}::${e.evalIndex}::${e.mode}`;
+  function bufferKey(e: { skill: string; evalIndex: number; mode: RunMode; trial?: number }): string {
+    return `${e.skill}::${e.evalIndex}::${e.mode}::${e.trial ?? ""}`;
   }
 
   function write(line: string): void {
@@ -160,11 +160,12 @@ export function consoleReporter(options: ConsoleReporterOptions = {}): (event: S
 
     const label = e.evalName ? e.evalName : e.evalId !== undefined ? `eval-${e.evalId}` : `eval-${e.evalIndex + 1}`;
     const id = e.evalId !== undefined ? `#${e.evalId}` : `#${e.evalIndex + 1}`;
+    const trialTag = e.trial !== undefined ? paint("gray", ` trial ${e.trial}`) : "";
     const fileTag = e.fileCount > 0 ? paint("gray", ` (+${e.fileCount} file${e.fileCount === 1 ? "" : "s"})`) : "";
 
     write("");
     write(
-      `  ${paint("bold", `${id} ${label}`)}  ${modeBadge(e.mode, paint)}${fileTag}  ${paint("gray", `[${counter}]`)}`
+      `  ${paint("bold", `${id} ${label}`)}  ${modeBadge(e.mode, paint)}${trialTag}${fileTag}  ${paint("gray", `[${counter}]`)}`
     );
 
     if (verbose) {

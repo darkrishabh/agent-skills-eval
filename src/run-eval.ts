@@ -29,6 +29,12 @@ export interface RunEvalArgs {
   index?: number;
   evalRootDir?: string;
   /**
+   * 1-based trial number. When set, artifacts go to
+   * `<eval>/<mode>/trial-<n>/` and events carry `trial`. Leave unset for a
+   * single-trial run, which keeps the `<eval>/<mode>/` layout.
+   */
+  trial?: number;
+  /**
    * Caller-level inference param defaults for the target model. Lowest
    * precedence: skill `defaults.target.params` and eval `params` override.
    */
@@ -41,6 +47,8 @@ export interface RunEvalArgs {
 
 export interface RunEvalResult {
   slug: string;
+  /** Echoes `RunEvalArgs.trial`. */
+  trial?: number;
   modes: Record<RunMode, {
     outputDir: string;
     timing: { total_tokens: number; duration_ms: number };
@@ -167,6 +175,7 @@ export async function runEval(args: RunEvalArgs): Promise<RunEvalResult> {
   const slug = evalSlug(args.eval, args.index);
   const evalDir = path.join(args.evalRootDir ?? path.join(args.workspace, `iteration-${args.iteration}`), slug);
   const result: RunEvalResult = { slug, modes: {} as RunEvalResult["modes"] };
+  if (args.trial !== undefined) result.trial = args.trial;
   const evalIndex = args.index ?? 0;
 
   // Resolve effective tools / tool_choice / params for this case once.
@@ -186,7 +195,10 @@ export async function runEval(args: RunEvalArgs): Promise<RunEvalResult> {
   );
 
   for (const mode of args.modes) {
-    const runDir = path.join(evalDir, mode);
+    const runDir =
+      args.trial === undefined
+        ? path.join(evalDir, mode)
+        : path.join(evalDir, mode, `trial-${args.trial}`);
     const outputDir = path.join(runDir, "outputs");
     const evalFiles = readEvalFiles(args.skill, args.eval);
     const system = mode === "with_skill" ? renderSkillSystemMessage(args.skill) : undefined;
@@ -200,6 +212,7 @@ export async function runEval(args: RunEvalArgs): Promise<RunEvalResult> {
       evalName: args.eval.name,
       evalId: args.eval.id,
       mode,
+      ...(args.trial !== undefined ? { trial: args.trial } : {}),
       system,
       user: userMessage,
       fileCount: evalFiles.length,
@@ -273,6 +286,7 @@ export async function runEval(args: RunEvalArgs): Promise<RunEvalResult> {
       evalName: args.eval.name,
       evalId: args.eval.id,
       mode,
+      ...(args.trial !== undefined ? { trial: args.trial } : {}),
       output: rawOutput,
       timing,
       grading,

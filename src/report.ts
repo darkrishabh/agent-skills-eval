@@ -67,6 +67,7 @@ interface SkillMeta {
 
 interface ReportRun {
   mode: "with_skill" | "without_skill";
+  trial?: number;
   output: string;
   grading: GradingJson;
   timing: TimingFile;
@@ -115,6 +116,19 @@ function isSkillDir(dir: string): boolean {
   return existsSync(path.join(dir, "meta.json")) || existsSync(path.join(dir, "benchmark.json"));
 }
 
+/**
+ * A mode directory holds one run directly, or one `trial-<n>/` directory per
+ * trial when the eval ran with `trials > 1`.
+ */
+function runDirs(modeDir: string): { runDir: string; trial?: number }[] {
+  const trials = readdirSync(modeDir, { withFileTypes: true })
+    .map((entry) => ({ entry, match: entry.isDirectory() ? entry.name.match(/^trial-(\d+)$/) : null }))
+    .filter((item) => item.match !== null)
+    .map((item) => ({ runDir: path.join(modeDir, item.entry.name), trial: Number(item.match![1]) }))
+    .sort((a, b) => a.trial - b.trial);
+  return trials.length > 0 ? trials : [{ runDir: modeDir }];
+}
+
 function collectSkill(skillDir: string): ReportSkill | undefined {
   if (!statSync(skillDir).isDirectory()) return undefined;
   const meta = readJson<SkillMeta>(path.join(skillDir, "meta.json")) ?? {
@@ -140,24 +154,26 @@ function collectSkill(skillDir: string): ReportSkill | undefined {
     const modes: ReportRun[] = [];
 
     for (const mode of ["with_skill", "without_skill"] as const) {
-      const runDir = path.join(evalDir, mode);
-      if (!existsSync(runDir)) continue;
-      const grading = readJson<GradingJson>(path.join(runDir, "grading.json"));
-      const timing = readJson<TimingFile>(path.join(runDir, "timing.json"));
-      if (!grading || !timing) continue;
-      const prompts = readJson<RunPromptsFile>(path.join(runDir, "prompts.json"));
-      const toolCalls = readJson<ToolCall[]>(path.join(runDir, "tool_calls.json"));
-      const output =
-        readText(path.join(runDir, "outputs", "raw_output.txt")) ||
-        readText(path.join(runDir, "outputs", "response.txt"));
-      modes.push({ mode, output, grading, timing, prompts, toolCalls });
+      const modeDir = path.join(evalDir, mode);
+      if (!existsSync(modeDir)) continue;
+      for (const { runDir, trial } of runDirs(modeDir)) {
+        const grading = readJson<GradingJson>(path.join(runDir, "grading.json"));
+        const timing = readJson<TimingFile>(path.join(runDir, "timing.json"));
+        if (!grading || !timing) continue;
+        const prompts = readJson<RunPromptsFile>(path.join(runDir, "prompts.json"));
+        const toolCalls = readJson<ToolCall[]>(path.join(runDir, "tool_calls.json"));
+        const output =
+          readText(path.join(runDir, "outputs", "raw_output.txt")) ||
+          readText(path.join(runDir, "outputs", "response.txt"));
+        modes.push({ mode, trial, output, grading, timing, prompts, toolCalls });
 
-      if (mode === "with_skill") {
-        passed += grading.summary.passed;
-        failed += grading.summary.failed;
-        totalDuration += timing.duration_ms;
-        totalTokens += timing.total_tokens;
-        withSkillRuns += 1;
+        if (mode === "with_skill") {
+          passed += grading.summary.passed;
+          failed += grading.summary.failed;
+          totalDuration += timing.duration_ms;
+          totalTokens += timing.total_tokens;
+          withSkillRuns += 1;
+        }
       }
     }
 
@@ -301,7 +317,8 @@ function renderRun(run: ReportRun): string {
   return `
     <section class="run">
       <header class="run-head">
-        <span class="mode mode-${run.mode}">${run.mode}</span>
+        <span class="mode mode-${run.mode}">${run.mode}</span>${run.trial !== undefined ? `
+        <span class="muted">trial ${run.trial}</span>` : ""}
         <span class="status ${statusCls}">${status}</span>
         <span class="muted">${ms(run.timing.duration_ms)} · ${run.timing.total_tokens} tokens · ${summary.passed}/${summary.total}</span>
       </header>

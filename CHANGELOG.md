@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Add `trials` (`--trials`, config, SDK) to run each eval case several times per mode and aggregate every trial in `benchmark.json`.
 - Add an experimental native-runtime lifecycle with isolated task copies, pre-verification snapshots, and separate verifier workspaces. Native adapters and CLI integration remain pending.
 
 - Identify outgoing OpenAI-compatible requests with the installed package and Node versions.

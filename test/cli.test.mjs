@@ -196,3 +196,63 @@ test("CLI filters eval cases by id", async () => {
     await mock.close();
   }
 });
+
+test("CLI runs each eval case once per trial", async () => {
+  const root = tempRoot();
+  writeSkill(root);
+  const workspace = path.join(root, "workspace");
+  const mock = await startOpenAiMock();
+
+  try {
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      [
+        "dist/cli.js",
+        root,
+        "--workspace",
+        workspace,
+        "--target",
+        "mock-target",
+        "--base-url",
+        mock.url,
+        "--api-key-env",
+        "MOCK_OPENAI_KEY",
+        "--no-report",
+        "--log-format",
+        "silent",
+        "--eval-id",
+        "bottom",
+        "--trials",
+        "2",
+      ],
+      {
+        cwd: path.resolve("."),
+        env: { ...process.env, MOCK_OPENAI_KEY: "test-key" },
+      },
+    );
+
+    const result = JSON.parse(stdout);
+    assert.equal(result.failed, 0);
+    const modeDir = path.join(workspace, "iteration-1", "eval-bottom-month", "with_skill");
+    assert.ok(existsSync(path.join(modeDir, "trial-1", "grading.json")));
+    assert.ok(existsSync(path.join(modeDir, "trial-2", "grading.json")));
+    assert.equal(mock.requests.length, 4, "two trials should call target and judge twice each");
+    const benchmark = JSON.parse(readFileSync(result.skills[0].benchmarkPath, "utf8"));
+    assert.equal(benchmark.run_summary.trials, 2);
+  } finally {
+    await mock.close();
+  }
+});
+
+test("CLI rejects an invalid trial count", async () => {
+  const root = tempRoot();
+  writeSkill(root);
+  await assert.rejects(
+    execFileAsync(
+      process.execPath,
+      ["dist/cli.js", root, "--base-url", "http://127.0.0.1:9", "--api-key-env", "MOCK_OPENAI_KEY", "--trials", "0"],
+      { cwd: path.resolve("."), env: { ...process.env, MOCK_OPENAI_KEY: "test-key" } },
+    ),
+    (err) => err.stderr.includes("--trials must be a positive integer"),
+  );
+});
