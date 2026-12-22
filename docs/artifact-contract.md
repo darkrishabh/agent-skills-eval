@@ -67,9 +67,9 @@ results, cost, sample counts, or an overall pass/fail flag. Cases that throw
 before returning a result can be absent from these aggregates: retain the SDK
 summary / event log and check completion, not just benchmark pass rates.
 
-`delta` is omitted from a baseline run when the judge gave no usable reply for
-any of its runs. Those runs are graded as failed, which would distort the
-difference.
+`delta` is omitted from a baseline run when the judge did not return a verdict
+for every assertion in any of its runs. Missing verdicts are graded as failed,
+which would distort the difference.
 
 ## Adapter policy
 

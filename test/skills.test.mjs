@@ -122,7 +122,7 @@ test("buildBenchmark and ensureIterationDir follow spec shapes", () => {
 });
 
 for (const failedSide of ["with_skill", "without_skill"]) {
-  for (const reply of ["not json", ""]) {
+  for (const reply of ["not json", "", '{"assertion_results":[]}', '{"assertion_results":[{"text":"x","evidence":"y"}]}']) {
     test(`evaluateSkills omits delta when the ${failedSide} judge reply is ${JSON.stringify(reply)}`, async () => {
       const root = tempRoot();
       writeSkill(root);
@@ -146,11 +146,31 @@ for (const failedSide of ["with_skill", "without_skill"]) {
       const summary = JSON.parse(readFileSync(result.skills[0].benchmarkPath, "utf8")).run_summary;
       assert.equal(summary[failedSide].pass_rate.mean, 0, "still fails closed");
       assert.equal("delta" in summary, false);
-      assert.match(lines.join("\n"), /not reported: the judge gave no usable reply/);
-      assert.match(readFileSync(result.reportPath, "utf8"), /not reported: the judge gave no usable reply/);
+      assert.match(lines.join("\n"), /not reported: the judge did not return every verdict/);
+      assert.match(readFileSync(result.reportPath, "utf8"), /not reported: the judge did not return every verdict/);
     });
   }
 }
+
+test("evaluateSkills keeps delta when the judge fails the baseline", async () => {
+  const root = tempRoot();
+  writeSkill(root);
+  const judge = provider("");
+  judge.complete = (prompt) => judgeProvider(prompt.includes("side: with_skill")).complete(prompt);
+  const target = provider("");
+  target.complete = (prompt) =>
+    provider(prompt.includes('<skill name="csv-analyzer">') ? "side: with_skill" : "side: without_skill").complete(prompt);
+  const result = await evaluateSkills({
+    root,
+    workspace: path.join(root, "workspace"),
+    baseline: true,
+    target: { model: "target", provider: target },
+    judge: { model: "judge", provider: judge },
+    onEvent: () => {},
+  });
+  const summary = JSON.parse(readFileSync(result.skills[0].benchmarkPath, "utf8")).run_summary;
+  assert.equal(summary.delta.pass_rate, 1);
+});
 
 test("evaluateSkills keeps delta when the judge replies on its second attempt", async () => {
   const root = tempRoot();

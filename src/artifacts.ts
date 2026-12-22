@@ -41,7 +41,7 @@ export interface RunStats {
   passRate: number;
   durationMs: number;
   tokens: number;
-  /** The judge gave no usable reply, so `passRate` is a fail-closed placeholder. */
+  /** The judge did not return every verdict, so `passRate` includes fail-closed placeholders. */
   judgeFailed?: boolean;
 }
 

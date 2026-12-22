@@ -55,7 +55,7 @@ export interface RunEvalResult {
     fileCount: number;
     /** Final prompt sent to the judge for grading. */
     judgePrompt: string;
-    /** True when the judge gave no usable reply for this run. */
+    /** True when the judge did not return every verdict for this run. */
     judgeFailed?: boolean;
     /** Tools made available for this run, if any. */
     tools?: ToolDef[];
