@@ -350,7 +350,9 @@ function renderSkillSection(skill: ReportSkill): string {
         const cls = ppDelta > 0 ? "ok" : ppDelta < 0 ? "bad" : "muted";
         return `<div class="delta ${cls}">Δ vs baseline: pass-rate ${sign(ppDelta)}pp · time ${sign(d.time_seconds)}s · tokens ${sign(d.tokens)}</div>`;
       })()
-    : "";
+    : skill.benchmark?.run_summary.without_skill
+      ? `<div class="delta muted">Δ vs baseline not reported: the judge gave no usable reply for at least one run</div>`
+      : "";
   return `
     <article class="skill" id="skill-${escapeHtml(skill.meta.slug)}">
       <header>

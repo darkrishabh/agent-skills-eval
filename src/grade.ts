@@ -34,6 +34,8 @@ export interface GradeOutputsResult {
   judgePrompt: string;
   /** Raw text the judge returned. Empty when no rubric assertions. */
   judgeResponse: string;
+  /** True when no usable judge reply was received, so the rubric rows are fail-closed placeholders. */
+  judgeFailed?: boolean;
 }
 
 function truncate(value: string, max = 1200): string {
@@ -415,6 +417,7 @@ export async function gradeOutputs(args: GradeOutputsArgs): Promise<GradeOutputs
     }
   }
 
+  const judgeFailed = !rubricResults;
   if (!rubricResults) {
     rubricResults = failClosed(args.assertions, badResponse);
   }
@@ -424,5 +427,6 @@ export async function gradeOutputs(args: GradeOutputsArgs): Promise<GradeOutputs
     grading: { assertion_results: combined, summary: summarize(combined) },
     judgePrompt: lastPrompt,
     judgeResponse: lastText,
+    judgeFailed,
   };
 }

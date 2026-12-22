@@ -108,7 +108,7 @@ interface PreparedSkill {
   skill: Skill;
   slug: string;
   skillDir: string;
-  aggregateRuns: { mode: RunMode; passRate: number; durationMs: number; tokens: number }[];
+  aggregateRuns: { mode: RunMode; passRate: number; durationMs: number; tokens: number; judgeFailed?: boolean }[];
   passed: number;
   failed: number;
   completed: number;
@@ -265,6 +265,7 @@ export async function evaluateSkills(args: EvaluateSkillsArgs): Promise<Evaluate
         passRate: modeResult.grading.summary.pass_rate,
         durationMs: modeResult.timing.duration_ms,
         tokens: modeResult.timing.total_tokens,
+        judgeFailed: modeResult.judgeFailed,
       });
     }
 

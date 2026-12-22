@@ -55,6 +55,8 @@ export interface RunEvalResult {
     fileCount: number;
     /** Final prompt sent to the judge for grading. */
     judgePrompt: string;
+    /** True when the judge gave no usable reply for this run. */
+    judgeFailed?: boolean;
     /** Tools made available for this run, if any. */
     tools?: ToolDef[];
     toolChoice?: ToolChoice;
@@ -224,7 +226,7 @@ export async function runEval(args: RunEvalArgs): Promise<RunEvalResult> {
         : args.eval.expected_output
           ? [`The output satisfies this expected output: ${args.eval.expected_output}`]
           : [];
-    const { grading, judgePrompt } = await gradeOutputs({
+    const { grading, judgePrompt, judgeFailed } = await gradeOutputs({
       modelOutput: rawOutput,
       assertions,
       toolCalls,
@@ -261,6 +263,7 @@ export async function runEval(args: RunEvalArgs): Promise<RunEvalResult> {
       user: userMessage,
       fileCount: evalFiles.length,
       judgePrompt,
+      judgeFailed,
       tools: effectiveTools,
       toolChoice: effectiveToolChoice,
     };
