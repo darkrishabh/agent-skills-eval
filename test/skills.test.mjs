@@ -172,6 +172,35 @@ test("evaluateSkills keeps delta when the judge fails the baseline", async () =>
   assert.equal(summary.delta.pass_rate, 1);
 });
 
+for (const [verdicts, expectedDelta] of [[[true, "true", true], undefined], [[false, false], 1]]) {
+  test(`evaluateSkills ${expectedDelta === undefined ? "omits" : "keeps"} delta when baseline verdicts for two assertions are ${JSON.stringify(verdicts)}`, async () => {
+    const root = tempRoot();
+    const assertions = ["first", "second"];
+    writeFileSync(path.join(writeSkill(root), "evals", "evals.json"), JSON.stringify({
+      skill_name: "csv-analyzer",
+      evals: [{ id: 1, name: "two-assertions", prompt: "Find top revenue months.", assertions }],
+    }));
+    const target = provider("");
+    target.complete = (prompt) =>
+      provider(prompt.includes('<skill name="csv-analyzer">') ? "side: with_skill" : "side: without_skill").complete(prompt);
+    const judge = provider("");
+    judge.complete = (prompt) => provider(JSON.stringify({
+      assertion_results: (prompt.includes("side: without_skill") ? verdicts : [true, true])
+        .map((passed, i) => ({ text: assertions[i] ?? "extra", passed, evidence: "quoted" })),
+    })).complete(prompt);
+    const result = await evaluateSkills({
+      root,
+      workspace: path.join(root, "workspace"),
+      baseline: true,
+      target: { model: "target", provider: target },
+      judge: { model: "judge", provider: judge },
+      onEvent: () => {},
+    });
+    const summary = JSON.parse(readFileSync(result.skills[0].benchmarkPath, "utf8")).run_summary;
+    assert.equal(summary.delta?.pass_rate, expectedDelta);
+  });
+}
+
 test("evaluateSkills keeps delta when the judge replies on its second attempt", async () => {
   const root = tempRoot();
   writeSkill(root);

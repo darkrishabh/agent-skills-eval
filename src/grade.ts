@@ -83,11 +83,11 @@ function normalizeRubricGrading(raw: unknown, assertions: string[]): AssertionRe
   });
 }
 
-/** Counts rows instead of pairing them, so it does not depend on how verdicts are matched to assertions. */
+/** Runs the "is this a boolean" check through the normalizer, so it judges exactly the verdicts that get graded. */
 function hasEveryVerdict(raw: unknown, assertions: string[]): boolean {
-  const rows = (raw as { assertion_results: unknown[] }).assertion_results;
-  const verdicts = rows.filter((row) => typeof (row as { passed?: unknown } | null)?.passed === "boolean");
-  return verdicts.length >= assertions.length;
+  const rows = (raw as { assertion_results: ({ passed?: unknown } | null)[] }).assertion_results;
+  const checked = rows.map((row) => ({ ...row, passed: typeof row?.passed === "boolean" }));
+  return normalizeRubricGrading({ assertion_results: checked }, assertions).every((result) => result.passed);
 }
 
 function failClosed(assertions: string[], response: string): AssertionResult[] {
