@@ -65,12 +65,38 @@ function normalizeRubricGrading(raw: unknown, assertions: string[]): AssertionRe
   if (!Array.isArray(rawResults)) {
     throw new Error("grading response missing assertion_results");
   }
+  const results = rawResults.map((rawResult: unknown) =>
+    rawResult && typeof rawResult === "object" && !Array.isArray(rawResult)
+      ? (rawResult as Record<string, unknown>)
+      : undefined
+  );
+  const used = new Set<number>();
+  const claim = (predicate: (r: Record<string, unknown>, i: number) => boolean): number => {
+    const i = results.findIndex((r, j) => r !== undefined && !used.has(j) && predicate(r, j));
+    if (i >= 0) used.add(i);
+    return i;
+  };
+  const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+
+  // Pair by the text the judge echoes back, so a dropped or extra row cannot
+  // shift verdicts onto the wrong assertion.
+  const matched = assertions.map((text) => {
+    const exact = claim((r) => r.text === text);
+    return exact >= 0 ? exact : claim((r) => typeof r.text === "string" && normalize(r.text) === normalize(text));
+  });
+  // Position is only trustworthy when the judge returned one row per assertion.
+  const sameCount = results.length === assertions.length;
+
   return assertions.map((text, index) => {
-    const rawResult = rawResults[index] as unknown;
-    if (!rawResult || typeof rawResult !== "object" || Array.isArray(rawResult)) {
+    let at = matched[index];
+    if (at < 0 && sameCount && results[index] !== undefined && !used.has(index)) {
+      used.add(index);
+      at = index;
+    }
+    if (at < 0) {
       return { text, passed: false, evidence: "judge omitted this assertion result" };
     }
-    const r = rawResult as Record<string, unknown>;
+    const r = results[at]!;
     return {
       text,
       passed: r.passed === true,
