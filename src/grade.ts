@@ -34,6 +34,8 @@ export interface GradeOutputsResult {
   judgePrompt: string;
   /** Raw text the judge returned. Empty when no rubric assertions. */
   judgeResponse: string;
+  /** True when the judge did not return a verdict for every assertion, so some rubric rows are fail-closed placeholders. */
+  judgeFailed?: boolean;
 }
 
 function truncate(value: string, max = 1200): string {
@@ -79,6 +81,13 @@ function normalizeRubricGrading(raw: unknown, assertions: string[]): AssertionRe
         : "judge did not provide concrete evidence",
     };
   });
+}
+
+/** Runs the "is this a boolean" check through the normalizer, so it judges exactly the verdicts that get graded. */
+function hasEveryVerdict(raw: unknown, assertions: string[]): boolean {
+  const rows = (raw as { assertion_results: ({ passed?: unknown } | null)[] }).assertion_results;
+  const checked = rows.map((row) => ({ ...row, passed: typeof row?.passed === "boolean" }));
+  return normalizeRubricGrading({ assertion_results: checked }, assertions).every((result) => result.passed);
 }
 
 function failClosed(assertions: string[], response: string): AssertionResult[] {
@@ -402,13 +411,16 @@ export async function gradeOutputs(args: GradeOutputsArgs): Promise<GradeOutputs
   let lastPrompt = "";
   let lastText = "";
   let rubricResults: AssertionResult[] | undefined;
+  let judgeFailed = true;
 
   for (let attempt = 0; attempt < 2; attempt++) {
     lastPrompt = renderRubricPrompt(args, badResponse || undefined);
     const response = await callJudge(args.judge.provider, lastPrompt, args.judgeParams);
     lastText = response.output || response.error || "";
     try {
-      rubricResults = normalizeRubricGrading(JSON.parse(extractJsonObject(lastText)), args.assertions);
+      const raw: unknown = JSON.parse(extractJsonObject(lastText));
+      rubricResults = normalizeRubricGrading(raw, args.assertions);
+      judgeFailed = !hasEveryVerdict(raw, args.assertions);
       break;
     } catch {
       badResponse = lastText;
@@ -424,5 +436,6 @@ export async function gradeOutputs(args: GradeOutputsArgs): Promise<GradeOutputs
     grading: { assertion_results: combined, summary: summarize(combined) },
     judgePrompt: lastPrompt,
     judgeResponse: lastText,
+    judgeFailed,
   };
 }

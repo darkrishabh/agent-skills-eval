@@ -41,6 +41,8 @@ export interface RunStats {
   passRate: number;
   durationMs: number;
   tokens: number;
+  /** The judge did not return every verdict, so `passRate` includes fail-closed placeholders. */
+  judgeFailed?: boolean;
 }
 
 export function writeRunArtifacts(
@@ -109,11 +111,15 @@ export function buildBenchmark(runs: RunStats[]): BenchmarkJson {
   if (withoutRuns.length > 0) {
     const withoutSkill = aggregate(withoutRuns);
     result.run_summary.without_skill = withoutSkill;
-    result.run_summary.delta = {
-      pass_rate: round(withSkill.pass_rate.mean - withoutSkill.pass_rate.mean),
-      time_seconds: round(withSkill.time_seconds.mean - withoutSkill.time_seconds.mean),
-      tokens: round(withSkill.tokens.mean - withoutSkill.tokens.mean),
-    };
+    // Failing closed is safe for a pass rate but not for a difference: a judge
+    // failure on the baseline side would read as the skill helping.
+    if (!runs.some((run) => run.judgeFailed)) {
+      result.run_summary.delta = {
+        pass_rate: round(withSkill.pass_rate.mean - withoutSkill.pass_rate.mean),
+        time_seconds: round(withSkill.time_seconds.mean - withoutSkill.time_seconds.mean),
+        tokens: round(withSkill.tokens.mean - withoutSkill.tokens.mean),
+      };
+    }
   }
   return result;
 }

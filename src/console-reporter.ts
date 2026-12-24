@@ -304,6 +304,9 @@ export function consoleReporter(options: ConsoleReporterOptions = {}): (event: S
         )}`
       );
     }
+    if (rs.without_skill && !rs.delta) {
+      baseOut(`    ${paint("yellow", "\u0394 not reported: the judge did not return every verdict for at least one run")}`);
+    }
     baseOut(`  ${paint("gray", `benchmark: ${e.benchmarkPath}`)}`);
   }
 
