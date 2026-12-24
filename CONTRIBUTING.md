@@ -34,22 +34,19 @@ does not scan pull requests from forks. The advanced workflow in
 `.github/workflows/codeql.yml` supports ordinary `pull_request` events, including
 forks, without checking untrusted code out in a `pull_request_target` job.
 
-Default setup stays active until the advanced workflow is merged. After it has
-landed on main, a maintainer can perform the one-time transition:
+Advanced setup is active. The workflow runs without an opt-in variable so
+required scans cannot silently skip on fork pull requests. Keep the CodeQL
+rule enabled in the main ruleset, and keep the workflow enabled. To verify:
 
-1. Switch CodeQL from default to advanced setup in repository settings. Keep the
-   CodeQL rule in the main ruleset enabled throughout the transition.
-2. Enable the **CodeQL advanced** workflow if GitHub disabled it while default
-   setup was active, and set repository variable `CODEQL_ADVANCED_ENABLED` to
-   `true`.
-3. Run **CodeQL advanced** on main with `workflow_dispatch` and verify both
+1. Run **CodeQL advanced** on main with `workflow_dispatch` and verify both
    language scans finish and upload their results.
-4. Update or reopen older pull requests to trigger their scans before merging.
-   Maintainers may need to approve workflows from first-time fork contributors.
+2. Update older pull requests with the current main branch to pick up workflow
+   changes and trigger their scans. Maintainers may need to approve workflows
+   from first-time fork contributors.
 
-If the initial main scan fails, restore default setup while fixing the workflow;
-do not remove the required scan or use a bypass to merge. Until the transition
-is complete, a skipped **CodeQL advanced** job is not security-scan evidence.
+A skipped **CodeQL advanced** job is not security-scan evidence. If a scan
+fails or is missing, investigate and fix the workflow; do not remove the
+required scan or use a bypass to merge.
 
 ## Release Process
 
