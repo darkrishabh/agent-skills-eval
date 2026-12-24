@@ -14,9 +14,8 @@ permissions:
 
 jobs:
   analyze:
-    # Keep default setup active until this workflow has landed on main.
-    # See CONTRIBUTING.md for the one-time switch to advanced setup.
-    if: vars.CODEQL_ADVANCED_ENABLED == 'true'
+    # Advanced setup is active. Required scans must not be skipped when a
+    # repository variable is unavailable in a pull request context.
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
