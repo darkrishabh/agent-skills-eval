@@ -14,6 +14,7 @@ All notable changes to this project are documented here.
 - Simplify slug trimming to remove the expression flagged by CodeQL.
 - Prepare an advanced CodeQL workflow for fork pull requests, with explicit activation steps.
 - Add eval ID filtering through `--eval-id`, `evalIds` config, and the SDK.
+- Let `**/` in include and exclude globs match skills at the top level.
 
 ## 0.1.1
 

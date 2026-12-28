@@ -89,6 +89,19 @@ test("discoverSkills finds nested skills and plugin names", () => {
   assert.equal(refs[0].hasEvals, true);
 });
 
+test("discoverSkills lets **/ match zero or more directories", () => {
+  const root = tempRoot();
+  writeSkill(root, "draft-top");
+  writeSkill(root, "ready");
+  writeSkill(path.join(root, "a", "b"), "draft-nested");
+  const names = (opts) => discoverSkills(root, opts).map((ref) => ref.relPath);
+
+  assert.deepEqual(names({ exclude: ["**/draft-*"] }), ["ready"]);
+  assert.deepEqual(names({ include: ["**/draft-*"] }), ["a/b/draft-nested", "draft-top"]);
+  assert.deepEqual(names({ include: ["a/**/b/draft-*"] }), ["a/b/draft-nested"]);
+  assert.deepEqual(names({ include: ["**/raft-*"] }), []);
+});
+
 test("gradeOutputs returns spec grading JSON and fails closed", async () => {
   const good = await gradeOutputs({
     modelOutput: "Top revenue months: Jan",
