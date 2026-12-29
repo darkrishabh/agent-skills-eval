@@ -147,6 +147,43 @@ test("CLI runs from YAML config and writes JSONL logs plus report artifacts", as
   }
 });
 
+test("CLI color follows --no-color, then config, then TTY detection", async () => {
+  const root = tempRoot();
+  writeSkill(root);
+  const mock = await startOpenAiMock();
+  const env = { ...process.env, MOCK_OPENAI_KEY: "test-key" };
+  delete env.NO_COLOR;
+  delete env.FORCE_COLOR;
+
+  async function usesColor(color, ...flags) {
+    const configPath = path.join(root, "color.json");
+    writeFileSync(configPath, JSON.stringify({
+      root,
+      workspace: path.join(root, "workspace"),
+      target: "mock-target",
+      baseUrl: mock.url,
+      apiKeyEnv: "MOCK_OPENAI_KEY",
+      report: false,
+      logging: { color },
+    }));
+    const { stdout, stderr } = await execFileAsync(
+      process.execPath,
+      ["dist/cli.js", "--config", configPath, ...flags],
+      { cwd: path.resolve("."), env },
+    );
+    return (stdout + stderr).includes("\u001b[");
+  }
+
+  try {
+    assert.equal(await usesColor(undefined), false, "auto is off when output is piped");
+    assert.equal(await usesColor(false), false);
+    assert.equal(await usesColor(true), true);
+    assert.equal(await usesColor(true, "--no-color"), false);
+  } finally {
+    await mock.close();
+  }
+});
+
 test("CLI filters eval cases by id", async () => {
   const root = tempRoot();
   writeSkill(root);

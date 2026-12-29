@@ -99,7 +99,8 @@ async function main(): Promise<void> {
   const logFormat = opts.logFormat ?? config.logging?.format ?? "pretty";
   const logFile = opts.logFile ?? config.logging?.file;
   const verbose = opts.verbose ?? config.logging?.verbose ?? false;
-  const color = opts.color ?? config.logging?.color ?? "auto";
+  // Commander defaults `color` to true for `--no-color`, so only an explicit flag overrides config.
+  const color = opts.color === false ? false : config.logging?.color ?? "auto";
 
   if (!baseUrl) {
     throw new Error("provide --base-url or set OPENAI_BASE_URL");
