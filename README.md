@@ -137,6 +137,7 @@ exclude:
 evalIds:
   - "basic"
 concurrency: 4
+trials: 1
 layout: iteration
 strict: true
 report:
@@ -179,6 +180,7 @@ and `--report-output`. Supplied CLI flags override matching config values.
 | `exclude` | string[] | none | Glob(s) matched against each skill's path; matching skills are skipped. Applied after `include`. Repeatable `--exclude`. |
 | `evalIds` | string[] | all cases | Select IDs within every selected skill. Repeat `--eval-id` on the CLI; SDK also accepts numeric IDs. Missing IDs fail the run. |
 | `concurrency` | number | `4` | Number of eval cases run in parallel. Must be a positive integer. |
+| `trials` | number | `1` | Times each eval case runs per mode (`--trials` on the CLI). Every trial is graded separately and counts equally in `benchmark.json`, so `stddev` reflects run-to-run variation as well as differences between cases. Trials share the `concurrency` pool. Each trial makes its own target and judge calls, so cost scales with this number. |
 | `strict` | boolean | `false` | Validate each `SKILL.md` against the agentskills.io schema before running; fail on violations. |
 | `layout` | `flat` \| `iteration` | `iteration` | `iteration` allocates `iteration-N/` locally; with `CI=true`, it resets `iteration-1/`; `flat` writes directly into the workspace, overwriting the previous run. |
 | `report` | boolean \| object | `true` | `true`/`false` toggles HTML report generation. As an object, takes `enabled`, `title`, and `output`. |

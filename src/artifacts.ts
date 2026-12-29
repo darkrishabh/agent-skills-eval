@@ -100,7 +100,7 @@ function aggregate(values: RunStats[]): AggStats {
   };
 }
 
-export function buildBenchmark(runs: RunStats[]): BenchmarkJson {
+export function buildBenchmark(runs: RunStats[], trials = 1): BenchmarkJson {
   const withSkill = aggregate(runs.filter((run) => run.mode === "with_skill"));
   const withoutRuns = runs.filter((run) => run.mode === "without_skill");
   const result: BenchmarkJson = {
@@ -121,6 +121,7 @@ export function buildBenchmark(runs: RunStats[]): BenchmarkJson {
       };
     }
   }
+  if (trials > 1) result.run_summary.trials = trials;
   return result;
 }
 

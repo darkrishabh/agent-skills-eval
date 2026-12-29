@@ -17,6 +17,7 @@ export interface AgentSkillsEvalConfig {
   exclude?: string[];
   evalIds?: string[];
   concurrency?: number;
+  trials?: number;
   strict?: boolean;
   layout?: WorkspaceLayout;
   report?: boolean | {
@@ -127,6 +128,7 @@ export function normalizeConfig(raw: unknown): AgentSkillsEvalConfig {
     exclude: asStringArray(record.exclude, "exclude"),
     evalIds: asStringArray(record.evalIds, "evalIds"),
     concurrency: asNumber(record.concurrency, "concurrency"),
+    trials: asNumber(record.trials, "trials"),
     strict: asBoolean(record.strict, "strict"),
     layout: parseLayout(record.layout),
     report: parseReport(record.report),
