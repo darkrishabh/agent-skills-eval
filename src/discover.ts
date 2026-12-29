@@ -15,8 +15,11 @@ type SkillDiscovery = SkillRef & { hasEvals: boolean };
 function globToRegExp(pattern: string): RegExp {
   const escaped = pattern
     .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    // A leading or middle "**/" matches zero or more directories.
+    .replace(/(?<=^|\/)\*\*\//g, "\u0001")
     .replace(/\*\*/g, "\u0000")
     .replace(/\*/g, "[^/]*")
+    .replace(/\u0001/g, "(?:.*/)?")
     .replace(/\u0000/g, ".*");
   return new RegExp(`^${escaped}$`);
 }
