@@ -110,6 +110,27 @@ export function slugify(value: string, fallback = "item"): string {
   return slug || fallback;
 }
 
+/**
+ * Return `slug` if unused, otherwise the first free `slug-2`, `slug-3`, ...
+ * Registers the returned value in `used`. Keeps the result within slugify's
+ * 64-character cap so suffixed names stay valid directory names.
+ */
+export function dedupeSlug(slug: string, used: Set<string>): string {
+  if (!used.has(slug)) {
+    used.add(slug);
+    return slug;
+  }
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`;
+    const base = slug.slice(0, 64 - suffix.length).replace(/-+$/, "") || "item";
+    const candidate = `${base}${suffix}`;
+    if (!used.has(candidate)) {
+      used.add(candidate);
+      return candidate;
+    }
+  }
+}
+
 export function walkFiles(root: string, predicate: (absolutePath: string) => boolean): string[] {
   if (!existsSync(root)) return [];
   const out: string[] = [];
