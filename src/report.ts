@@ -192,7 +192,7 @@ function collectReport(workspace: string): ReportSkill[] {
   const out: ReportSkill[] = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    if (entry.name === "report" || entry.name === ".history" || entry.name.startsWith(".")) continue;
+    if (entry.name.startsWith(".")) continue;
     const dir = path.join(root, entry.name);
     if (!isSkillDir(dir)) continue;
     const skill = collectSkill(dir);

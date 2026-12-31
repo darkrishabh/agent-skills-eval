@@ -27,6 +27,10 @@ and the relative artifact path. Flat layout replaces the prior skill directory.
 Iteration layout increments locally but resets `iteration-1` when `CI=true`.
 Archive artifacts before a subsequent run if historical reproducibility matters.
 
+A skill named `report` can share the default HTML output directory. Look for
+`meta.json` or `benchmark.json` to distinguish its artifacts from a directory
+that contains only `index.html`.
+
 ## Per-run records
 
 | File | Fields / interpretation |
