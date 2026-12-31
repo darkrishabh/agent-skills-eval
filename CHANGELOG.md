@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Include skills named `report` in HTML reports and their totals.
+
 - Add an experimental native-runtime lifecycle with isolated task copies, pre-verification snapshots, and separate verifier workspaces. Native adapters and CLI integration remain pending.
 
 - Identify outgoing OpenAI-compatible requests with the installed package and Node versions.

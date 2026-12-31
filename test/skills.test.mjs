@@ -9,6 +9,7 @@ import {
   discoverSkills,
   ensureIterationDir,
   evaluateSkills,
+  generateReport,
   gradeOutputs,
   jsonlReporter,
   loadConfigFile,
@@ -263,6 +264,24 @@ test("evaluateSkills produces spec workspace layout and summary", async () => {
   assert.ok(benchmark.run_summary.with_skill);
   assert.ok(benchmark.run_summary.without_skill);
   assert.ok(existsSync(path.join(workspace, "csv-analyzer", "eval-top-months", "with_skill", "outputs")));
+});
+
+test("a skill named report is included even when it shares the HTML output directory", async () => {
+  const root = tempRoot();
+  writeSkill(root, "report");
+  const workspace = path.join(root, "workspace");
+  const result = await evaluateSkills({
+    root,
+    workspace,
+    target: { model: "target", provider: provider("No data found") },
+    judge: { model: "judge", provider: judgeProvider(false) },
+  });
+
+  assert.equal(result.failed, 1);
+  assert.match(readFileSync(result.reportPath, "utf8"), /Missing required phrase/);
+  const rebuilt = generateReport({ workspace });
+  assert.equal(rebuilt.skills, 1);
+  assert.equal(rebuilt.evals, 1);
 });
 
 test("evaluateSkills filters eval cases by string id", async () => {
